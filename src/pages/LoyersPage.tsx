@@ -1,8 +1,27 @@
 // src/pages/LoyersPage.tsx
 import React, { useEffect, useMemo, useState } from "react";
 
-import { buildExpectedUnits, formatCAD, loadLoyersFromStorage, saveLoyersToStorage, toNumber } from "../core/coopsys";
+import { buildExpectedUnits, formatCAD, toNumber } from "../core/coopsys";
 import type { AdminParamsData, LoyerUnite, LoyersData } from "../core/coopsys";
+import { loadLoyersData, saveLoyersData } from "../services/loyers/loyersService";
+
+type UnitValues = Pick<LoyerUnite, "numero" | "loyerBail" | "rabaisMembre">;
+type UnitValuesById = Record<string, UnitValues>;
+
+function toUnitValuesById(loyers: LoyersData): UnitValuesById {
+  return loyers.unites.reduce<UnitValuesById>((acc, unit) => {
+    acc[unit.id] = {
+      numero: unit.numero || "",
+      loyerBail: unit.loyerBail || "",
+      rabaisMembre: unit.rabaisMembre || "",
+    };
+    return acc;
+  }, {});
+}
+
+function getUnitValues(values: UnitValuesById, id: string): UnitValues {
+  return values[id] || { numero: "", loyerBail: "", rabaisMembre: "" };
+}
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -29,38 +48,47 @@ export default function LoyersPage({
   admin: AdminParamsData;
   onRevenuNetAnnuelChange?: (n: number) => void;
 }) {
-  const [loyers, setLoyers] = useState<LoyersData>(() => loadLoyersFromStorage());
+  const [unitValuesById, setUnitValuesById] = useState<UnitValuesById>(() =>
+    toUnitValuesById(loadLoyersData())
+  );
+
+  const expectedUnits = useMemo(() => buildExpectedUnits(admin), [admin]);
+
+  const loyers = useMemo<LoyersData>(
+    () => ({
+      unites: expectedUnits.map((expected) => {
+        const values = getUnitValues(unitValuesById, expected.id);
+        return {
+          id: expected.id,
+          immeubleId: expected.immeubleId,
+          immeubleLabel: expected.immeubleLabel,
+          type: expected.type,
+          index: expected.index,
+          numero: values.numero,
+          loyerBail: values.loyerBail,
+          rabaisMembre: values.rabaisMembre,
+        };
+      }),
+    }),
+    [expectedUnits, unitValuesById]
+  );
 
   useEffect(() => {
-    const expected = buildExpectedUnits(admin);
-    setLoyers((prev) => {
-      const nextUnites: LoyerUnite[] = expected.map((e) => {
-        const found = prev.unites.find((u) => u.id === e.id);
-        return (
-          found || {
-            id: e.id,
-            immeubleId: e.immeubleId,
-            immeubleLabel: e.immeubleLabel,
-            type: e.type,
-            index: e.index,
-            numero: "",
-            loyerBail: "",
-            rabaisMembre: "",
-          }
-        );
-      });
-      return { unites: nextUnites };
-    });
-  }, [admin]);
-
-  useEffect(() => {
-    saveLoyersToStorage(loyers);
+    saveLoyersData(loyers);
   }, [loyers]);
 
-  function updateUnit(id: string, patch: Partial<LoyerUnite>) {
-    setLoyers((prev) => ({
-      unites: prev.unites.map((u) => (u.id === id ? { ...u, ...patch } : u)),
-    }));
+  function updateUnit(id: string, patch: Partial<UnitValues>) {
+    setUnitValuesById((prev) => {
+      const current = getUnitValues(prev, id);
+      return {
+        ...prev,
+        [id]: {
+          numero: patch.numero ?? current.numero,
+          loyerBail: patch.loyerBail ?? current.loyerBail,
+          rabaisMembre: patch.rabaisMembre ?? current.rabaisMembre,
+        },
+      };
+    });
   }
 
   const grouped = useMemo(() => {

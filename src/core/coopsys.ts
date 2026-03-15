@@ -109,6 +109,37 @@ export const STORAGE_KEY_LOYERS = "coopsys.loyers.v1";
    HELPERS
 ========================= */
 
+type UnknownRecord = Record<string, unknown>;
+
+function isRecord(value: unknown): value is UnknownRecord {
+  return typeof value === "object" && value !== null;
+}
+
+function asString(value: unknown): string {
+  return typeof value === "string" ? value : String(value ?? "");
+}
+
+function isLogementType(value: unknown): value is LogementType {
+  return typeof value === "string" && LOGEMENT_TYPES.includes(value as LogementType);
+}
+
+export function readJSONFromStorage(key: string): unknown | null {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as unknown) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeJSONToStorage(key: string, value: unknown) {
+  localStorage.setItem(key, JSON.stringify(value));
+}
+
+export function removeStorageKey(key: string) {
+  localStorage.removeItem(key);
+}
+
 export function uid() {
   return "id-" + Math.random().toString(16).slice(2) + "-" + Date.now().toString(16);
 }
@@ -178,71 +209,169 @@ export const defaultAdminData: AdminParamsData = {
   comptes: [],
 };
 
-export function loadAdminFromStorage(): AdminParamsData {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY_ADMIN);
-    if (!raw) return defaultAdminData;
+function normalizeOrganisation(value: unknown): OrganisationInfo {
+  if (!isRecord(value)) return { ...defaultAdminData.organisation };
+  return {
+    organisation: asString(value.organisation),
+    neq: asString(value.neq),
+    adresseOrganisation: asString(value.adresseOrganisation),
+    telephoneOrganisation: asString(value.telephoneOrganisation),
+    courrielOrganisation: asString(value.courrielOrganisation),
+  };
+}
 
-    const parsed = JSON.parse(raw) as Partial<AdminParamsData>;
+function normalizeGestionnaire(value: unknown): GestionnaireInfo {
+  if (!isRecord(value)) return { ...defaultAdminData.gestionnaire };
+  return {
+    gestionnaireNomPrenom: asString(value.gestionnaireNomPrenom),
+    telephoneGestionnaire: asString(value.telephoneGestionnaire),
+    courrielGestionnaire: asString(value.courrielGestionnaire),
+  };
+}
 
-    const immeubles =
-      Array.isArray(parsed.immeubles) && parsed.immeubles.length > 0
-        ? parsed.immeubles.map((imm: any) => ({
-            id: String(imm.id || uid()),
-            adresseImmeuble: String(imm.adresseImmeuble || ""),
-            anneeConstruction: String(imm.anneeConstruction || ""),
-            superficies: String(imm.superficies || ""),
-            quantiteEtages: String(imm.quantiteEtages || ""),
-            logementsParType:
-              Array.isArray(imm.logementsParType) && imm.logementsParType.length > 0
-                ? imm.logementsParType.map((r: any) => ({
-                    id: String(r.id || uid()),
-                    type: (LOGEMENT_TYPES.includes(r.type) ? r.type : "3 1/2") as LogementType,
-                    quantite: String(r.quantite || ""),
-                    notes: String(r.notes || ""),
-                  }))
-                : [{ id: uid(), type: "3 1/2" as LogementType, quantite: "", notes: "" }],
-          }))
-        : defaultAdminData.immeubles;
+function normalizeLegal(value: unknown): LegalInfo {
+  if (!isRecord(value)) return { ...defaultAdminData.legal };
+  return {
+    dateImmatriculation: asString(value.dateImmatriculation),
+    formeJuridique: asString(value.formeJuridique),
+    dateConstitution: asString(value.dateConstitution),
+    regimeConstitutif: asString(value.regimeConstitutif),
+    administrateursDirigeants: asString(value.administrateursDirigeants),
+    comites: asString(value.comites),
+  };
+}
 
-    const comptes =
-      Array.isArray((parsed as any).comptes) ? ((parsed as any).comptes as CompteAdmin[]) : [];
+function normalizeLogementRow(value: unknown): LogementRow {
+  if (!isRecord(value)) return { id: uid(), type: "3 1/2", quantite: "", notes: "" };
+  return {
+    id: asString(value.id) || uid(),
+    type: isLogementType(value.type) ? value.type : "3 1/2",
+    quantite: asString(value.quantite),
+    notes: asString(value.notes),
+  };
+}
 
+function normalizeImmeuble(value: unknown): Immeuble {
+  if (!isRecord(value)) {
     return {
-      ...defaultAdminData,
-      ...parsed,
-      organisation: { ...defaultAdminData.organisation, ...(parsed.organisation || {}) },
-      gestionnaire: { ...defaultAdminData.gestionnaire, ...(parsed.gestionnaire || {}) },
-      legal: { ...defaultAdminData.legal, ...(parsed.legal || {}) },
-      immeubles,
-      comptes,
+      id: uid(),
+      adresseImmeuble: "",
+      anneeConstruction: "",
+      superficies: "",
+      quantiteEtages: "",
+      logementsParType: [{ id: uid(), type: "3 1/2", quantite: "", notes: "" }],
     };
-  } catch {
+  }
+
+  const logementsParType = Array.isArray(value.logementsParType)
+    ? value.logementsParType.map(normalizeLogementRow)
+    : [];
+
+  return {
+    id: asString(value.id) || uid(),
+    adresseImmeuble: asString(value.adresseImmeuble),
+    anneeConstruction: asString(value.anneeConstruction),
+    superficies: asString(value.superficies),
+    quantiteEtages: asString(value.quantiteEtages),
+    logementsParType:
+      logementsParType.length > 0
+        ? logementsParType
+        : [{ id: uid(), type: "3 1/2", quantite: "", notes: "" }],
+  };
+}
+
+function normalizeCompteAdmin(value: unknown): CompteAdmin {
+  if (!isRecord(value)) {
+    return {
+      id: uid(),
+      typeCompte: "Courant",
+      banque: "",
+      numeroCompte: "",
+      gestionnaireNom: "",
+      gestionnaireEmail: "",
+      gestionnaireTelephone: "",
+      solde: "",
+      dateSolde: "",
+      tauxInteret: "",
+      notes: "",
+    };
+  }
+
+  const typeCompte = value.typeCompte === "Investissement" ? "Investissement" : "Courant";
+  return {
+    id: asString(value.id) || uid(),
+    typeCompte,
+    banque: asString(value.banque),
+    numeroCompte: asString(value.numeroCompte),
+    gestionnaireNom: asString(value.gestionnaireNom),
+    gestionnaireEmail: asString(value.gestionnaireEmail),
+    gestionnaireTelephone: asString(value.gestionnaireTelephone),
+    solde: asString(value.solde),
+    dateSolde: asString(value.dateSolde),
+    tauxInteret: asString(value.tauxInteret),
+    notes: asString(value.notes),
+  };
+}
+
+export function loadAdminFromStorage(): AdminParamsData {
+  const parsed = readJSONFromStorage(STORAGE_KEY_ADMIN);
+  if (!isRecord(parsed)) {
     return defaultAdminData;
   }
+
+  const immeubles =
+    Array.isArray(parsed.immeubles) && parsed.immeubles.length > 0
+      ? parsed.immeubles.map(normalizeImmeuble)
+      : defaultAdminData.immeubles;
+
+  const comptes = Array.isArray(parsed.comptes) ? parsed.comptes.map(normalizeCompteAdmin) : [];
+
+  return {
+    organisation: normalizeOrganisation(parsed.organisation),
+    gestionnaire: normalizeGestionnaire(parsed.gestionnaire),
+    legal: normalizeLegal(parsed.legal),
+    immeubles,
+    comptes,
+  };
 }
 
 export function saveAdminToStorage(data: AdminParamsData) {
-  localStorage.setItem(STORAGE_KEY_ADMIN, JSON.stringify(data));
+  writeJSONToStorage(STORAGE_KEY_ADMIN, data);
 }
 
 /* =========================
    LOYERS STORAGE + HELPERS
 ========================= */
 
+function normalizeLoyerUnite(value: unknown): LoyerUnite | null {
+  if (!isRecord(value) || !isLogementType(value.type)) return null;
+  return {
+    id: asString(value.id),
+    immeubleId: asString(value.immeubleId),
+    immeubleLabel: asString(value.immeubleLabel),
+    type: value.type,
+    index: Number.isFinite(Number(value.index)) ? Number(value.index) : 1,
+    numero: asString(value.numero),
+    loyerBail: asString(value.loyerBail),
+    rabaisMembre: asString(value.rabaisMembre),
+  };
+}
+
 export function loadLoyersFromStorage(): LoyersData {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY_LOYERS);
-    if (!raw) return { unites: [] };
-    const parsed = JSON.parse(raw) as Partial<LoyersData>;
-    return { unites: Array.isArray(parsed.unites) ? (parsed.unites as LoyerUnite[]) : [] };
-  } catch {
+  const parsed = readJSONFromStorage(STORAGE_KEY_LOYERS);
+  if (!isRecord(parsed) || !Array.isArray(parsed.unites)) {
     return { unites: [] };
   }
+
+  return {
+    unites: parsed.unites
+      .map(normalizeLoyerUnite)
+      .filter((unit): unit is LoyerUnite => unit !== null && unit.id.length > 0),
+  };
 }
 
 export function saveLoyersToStorage(data: LoyersData) {
-  localStorage.setItem(STORAGE_KEY_LOYERS, JSON.stringify(data));
+  writeJSONToStorage(STORAGE_KEY_LOYERS, data);
 }
 
 export function buildExpectedUnits(admin: AdminParamsData): Array<{
@@ -252,7 +381,13 @@ export function buildExpectedUnits(admin: AdminParamsData): Array<{
   type: LogementType;
   index: number;
 }> {
-  const expected: any[] = [];
+  const expected: Array<{
+    id: string;
+    immeubleId: string;
+    immeubleLabel: string;
+    type: LogementType;
+    index: number;
+  }> = [];
   admin.immeubles.forEach((imm, immIndex) => {
     const label = `Immeuble ${immIndex + 1}`;
     (imm.logementsParType || []).forEach((row) => {

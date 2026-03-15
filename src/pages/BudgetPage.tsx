@@ -1,195 +1,14 @@
-import React, { useEffect, useMemo, useState } from "react";
-
-/* =========================================================
-   TYPES
-========================================================= */
-
-type RevenuRow = {
-  id: string;
-  poste: string;
-  pratiquePct: string; // ex: "2" ou "2%"
-  montantAnnuel: string; // $ CAD (texto)
-  notes: string;
-};
-
-type DepenseRow = {
-  id: string;
-  poste: string;
-  pratiquePct: string;
-  montantAnnuel: string;
-  notes: string;
-};
-
-type Financement = {
-  id: string;
-  titre: string;
-  paiementAnnuel: string; // affiché dans la table
-  montantEmprunte: string;
-  dureeAns: string; // années seulement
-  tauxInteret: string; // % (info)
-  notes: string; // info
-};
-
-type ReserveRemplacement = {
-  montantAnnuel: string;
-  notes: string;
-} | null;
-
-type BudgetData = {
-  revenus: RevenuRow[];
-  depenses: DepenseRow[];
-  financements: Financement[];
-  reserve: ReserveRemplacement;
-};
-
-const STORAGE_KEY_BUDGET = "coopsys.budget.courant.v4";
-
-/* =========================================================
-   HELPERS
-========================================================= */
-
-function uid() {
-  return "id-" + Math.random().toString(16).slice(2) + "-" + Date.now().toString(16);
-}
-
-function toNumber(v: string) {
-  const cleaned = String(v || "")
-    .replace(/\s/g, "")
-    .replace(/,/g, ".")
-    .replace(/[^0-9.]/g, "");
-  const n = parseFloat(cleaned);
-  return Number.isFinite(n) ? n : 0;
-}
-
-function formatCAD(n: number) {
-  return new Intl.NumberFormat("fr-CA", {
-    style: "currency",
-    currency: "CAD",
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(n);
-}
-
-// Permet "2", "2%", "2.5%", "2,5" => 0.02 / 0.025
-function parsePct(v: string) {
-  const s = String(v || "").trim();
-  if (!s) return null;
-  const cleaned = s.replace("%", "");
-  const n = toNumber(cleaned);
-  if (!Number.isFinite(n) || n <= 0) return null;
-  return n / 100;
-}
-
-/* =========================================================
-   DEFAULTS / STORAGE
-========================================================= */
-
-const DEFAULT_REVENUS: RevenuRow[] = [
-  { id: uid(), poste: "Stationnements", pratiquePct: "", montantAnnuel: "", notes: "" },
-  { id: uid(), poste: "Intérêts", pratiquePct: "", montantAnnuel: "", notes: "" },
-  { id: uid(), poste: "Autres revenus ou récupérations", pratiquePct: "", montantAnnuel: "", notes: "" },
-];
-
-const DEFAULT_DEPENSES: DepenseRow[] = [
-  { id: uid(), poste: "Taxes municipales", pratiquePct: "", montantAnnuel: "", notes: "" },
-  { id: uid(), poste: "Taxes scolaires", pratiquePct: "", montantAnnuel: "", notes: "" },
-  { id: uid(), poste: "Assurances", pratiquePct: "", montantAnnuel: "", notes: "" },
-  { id: uid(), poste: "Services publics (électricité/chauffage/wi-fi)", pratiquePct: "", montantAnnuel: "", notes: "" },
-  { id: uid(), poste: "Réparations et entretiens", pratiquePct: "", montantAnnuel: "", notes: "" },
-  { id: uid(), poste: "Employés", pratiquePct: "", montantAnnuel: "", notes: "" },
-  { id: uid(), poste: "Déduction à la source", pratiquePct: "", montantAnnuel: "", notes: "" },
-  { id: uid(), poste: "Frais de gardiennage", pratiquePct: "", montantAnnuel: "", notes: "" },
-  { id: uid(), poste: "Honoraires professionnels", pratiquePct: "", montantAnnuel: "", notes: "" },
-  { id: uid(), poste: "Autres charges", pratiquePct: "", montantAnnuel: "", notes: "" },
-  { id: uid(), poste: "Gestion et Administration (frais de réunion / location / bancaires)", pratiquePct: "", montantAnnuel: "", notes: "" },
-  { id: uid(), poste: "Fonds d'urgence (réserve)", pratiquePct: "", montantAnnuel: "", notes: "" },
-];
-
-function defaultBudgetData(): BudgetData {
-  return {
-    revenus: DEFAULT_REVENUS,
-    depenses: DEFAULT_DEPENSES,
-    financements: [],
-    reserve: null,
-  };
-}
-
-function loadBudget(): BudgetData {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY_BUDGET);
-    if (!raw) return defaultBudgetData();
-    const parsed = JSON.parse(raw) as Partial<BudgetData>;
-    return {
-      revenus: Array.isArray(parsed.revenus) ? (parsed.revenus as RevenuRow[]) : DEFAULT_REVENUS,
-      depenses: Array.isArray(parsed.depenses) ? (parsed.depenses as DepenseRow[]) : DEFAULT_DEPENSES,
-      financements: Array.isArray(parsed.financements) ? (parsed.financements as Financement[]) : [],
-      reserve: parsed.reserve ? (parsed.reserve as ReserveRemplacement) : null,
-    };
-  } catch {
-    return defaultBudgetData();
-  }
-}
-
-function saveBudget(data: BudgetData) {
-  localStorage.setItem(STORAGE_KEY_BUDGET, JSON.stringify(data));
-}
-
-/* =========================================================
-   UI (small)
-========================================================= */
-
-function Pill({ value }: { value: number }) {
-  const ok = value >= 0;
-  return (
-    <span
-      style={{
-        display: "inline-block",
-        padding: "8px 10px",
-        borderRadius: 999,
-        border: "1px solid #ddd",
-        background: ok ? "rgba(0, 128, 0, 0.06)" : "rgba(255, 0, 0, 0.06)",
-        fontWeight: 800,
-        whiteSpace: "nowrap",
-      }}
-    >
-      {formatCAD(value)}
-    </span>
-  );
-}
-
-const inputStyle: React.CSSProperties = {
-  width: "100%",
-  padding: "10px 12px",
-  borderRadius: 10,
-  border: "1px solid #ddd",
-  outline: "none",
-};
-
-const thStyle: React.CSSProperties = {
-  textAlign: "left",
-  padding: 10,
-  borderBottom: "1px solid #eee",
-  whiteSpace: "nowrap",
-};
-
-const tdStyle: React.CSSProperties = {
-  padding: 10,
-  borderBottom: "1px solid #f2f2f2",
-  verticalAlign: "top",
-};
-
-function Section({ title, right, children }: { title: string; right?: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <div style={{ border: "1px solid #eee", borderRadius: 14, padding: 12 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center" }}>
-        <div style={{ fontWeight: 800 }}>{title}</div>
-        {right}
-      </div>
-      <div style={{ marginTop: 10 }}>{children}</div>
-    </div>
-  );
-}
-
+import { useEffect, useMemo, useState } from "react";
+import { formatCAD, toNumber, uid } from "../core/coopsys";
+import { Pill, Section } from "./budget/BudgetPageUI";
+import {
+  buildBudgetResumeText,
+  getCalculatedBudgetData,
+  parsePct,
+} from "./budget/budgetDomain";
+import type { BudgetData, DepenseRow, Financement, RevenuRow, ReserveRemplacement } from "./budget/budgetDomain";
+import { inputStyle, tdStyle, thStyle } from "./budget/budgetStyles";
+import { loadBudgetData, saveBudgetData } from "../services/budget/budgetService";
 /* =========================================================
    MAIN PAGE
 ========================================================= */
@@ -201,7 +20,7 @@ export default function BudgetPage({
   revenuNetTotalAnnuel: number;
   comptesResume?: { label: string; montant: number; date?: string }[];
 }) {
-  const [data, setData] = useState<BudgetData>(() => loadBudget());
+  const [data, setData] = useState<BudgetData>(() => loadBudgetData());
   const [copied, setCopied] = useState<string>("");
 
   // Financement "modal"
@@ -215,12 +34,17 @@ export default function BudgetPage({
   const [finTauxInteret, setFinTauxInteret] = useState("");
   const [finNotes, setFinNotes] = useState("");
 
-  // Détails "modal"
+  // DÃƒÂ©tails "modal"
   const [detailsFin, setDetailsFin] = useState<Financement | null>(null);
 
+  const dataCalculated = useMemo<BudgetData>(
+    () => getCalculatedBudgetData(data, revenuNetTotalAnnuel),
+    [data, revenuNetTotalAnnuel]
+  );
+
   useEffect(() => {
-    saveBudget(data);
-  }, [data]);
+    saveBudgetData(dataCalculated);
+  }, [dataCalculated]);
 
   /* -----------------------------
      BASES / TOTAUX
@@ -229,8 +53,8 @@ export default function BudgetPage({
   // Base de calcul pour "Pratique (%)"
   // => total revenus = loyers + revenus saisis (montants)
   const totalAutresRevenus = useMemo(
-    () => data.revenus.reduce((acc, r) => acc + toNumber(r.montantAnnuel), 0),
-    [data.revenus]
+    () => dataCalculated.revenus.reduce((acc, r) => acc + toNumber(r.montantAnnuel), 0),
+    [dataCalculated.revenus]
   );
 
   const totalRevenus = useMemo(
@@ -239,21 +63,24 @@ export default function BudgetPage({
   );
 
   const totalDepenses = useMemo(
-    () => data.depenses.reduce((acc, d) => acc + toNumber(d.montantAnnuel), 0),
-    [data.depenses]
+    () => dataCalculated.depenses.reduce((acc, d) => acc + toNumber(d.montantAnnuel), 0),
+    [dataCalculated.depenses]
   );
 
   const totalFinancements = useMemo(
-    () => data.financements.reduce((acc, f) => acc + toNumber(f.paiementAnnuel), 0),
-    [data.financements]
+    () => dataCalculated.financements.reduce((acc, f) => acc + toNumber(f.paiementAnnuel), 0),
+    [dataCalculated.financements]
   );
 
   const surplusAvantReserve = useMemo(() => {
-    // Surplus = revenus - (dépenses + financements)
+    // Surplus = revenus - (depenses + financements)
     return totalRevenus - (totalDepenses + totalFinancements);
   }, [totalRevenus, totalDepenses, totalFinancements]);
 
-  const reserveMontant = useMemo(() => toNumber(data.reserve?.montantAnnuel || ""), [data.reserve]);
+  const reserveMontant = useMemo(
+    () => toNumber(dataCalculated.reserve?.montantAnnuel || ""),
+    [dataCalculated.reserve]
+  );
 
   const surplusApresReserve = useMemo(() => {
     return totalRevenus - (totalDepenses + totalFinancements + reserveMontant);
@@ -287,7 +114,7 @@ export default function BudgetPage({
     });
   }
 
-  // Dépenses: idem
+  // Depenses: idem
   function updateDepense(id: string, patch: Partial<DepenseRow>) {
     setData((p) => {
       const next = p.depenses.map((d) => {
@@ -301,32 +128,6 @@ export default function BudgetPage({
       return { ...p, depenses: next };
     });
   }
-
-  // Quand totalRevenus change (ex.: loyers changent), on recalc les lignes dont pratiquePct est rempli
-  useEffect(() => {
-    setData((p) => {
-      const nextRevenus = p.revenus.map((r) => {
-        const pct = parsePct(r.pratiquePct);
-        if (!pct) return r;
-        return { ...r, montantAnnuel: String((totalRevenus * pct).toFixed(2)) };
-      });
-
-      const nextDepenses = p.depenses.map((d) => {
-        const pct = parsePct(d.pratiquePct);
-        if (!pct) return d;
-        return { ...d, montantAnnuel: String((totalRevenus * pct).toFixed(2)) };
-      });
-
-      // evita loop: só atualiza se mudou algo de fato
-      const changed =
-        JSON.stringify(nextRevenus) !== JSON.stringify(p.revenus) ||
-        JSON.stringify(nextDepenses) !== JSON.stringify(p.depenses);
-
-      return changed ? { ...p, revenus: nextRevenus, depenses: nextDepenses } : p;
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [totalRevenus]);
 
   /* -----------------------------
      ACTIONS
@@ -346,7 +147,7 @@ export default function BudgetPage({
   function addDepense() {
     setData((p) => ({
       ...p,
-      depenses: [...p.depenses, { id: uid(), poste: "Nouvelle dépense", pratiquePct: "", montantAnnuel: "", notes: "" }],
+      depenses: [...p.depenses, { id: uid(), poste: "Nouvelle dÃƒÂ©pense", pratiquePct: "", montantAnnuel: "", notes: "" }],
     }));
   }
 
@@ -422,46 +223,18 @@ export default function BudgetPage({
   ------------------------------ */
 
   async function copyResume() {
-    const lines: string[] = [];
-    lines.push("BUDGET — Coop (année courante)");
-    lines.push("");
-    lines.push(`Revenu net total annuel (Loyers) : ${formatCAD(revenuNetTotalAnnuel)}`);
-    lines.push(`Total revenus (incluant autres revenus) : ${formatCAD(totalRevenus)}`);
-    lines.push("");
-
-    lines.push("Revenus (annuel)");
-    lines.push(`- Loyers (net) — auto : ${formatCAD(revenuNetTotalAnnuel)}`);
-    data.revenus.forEach((r) => {
-      lines.push(`- ${r.poste} : ${formatCAD(toNumber(r.montantAnnuel))} | Pratique: ${r.pratiquePct || "-"} | Notes: ${r.notes || "-"}`);
+    const summaryText = buildBudgetResumeText({
+      data: dataCalculated,
+      revenuNetTotalAnnuel,
+      totalRevenus,
+      totalDepenses,
+      totalFinancements,
+      surplusAvantReserve,
+      surplusApresReserve,
     });
-    lines.push(`Total revenus : ${formatCAD(totalRevenus)}`);
-    lines.push("");
-
-    lines.push("Dépenses (annuel)");
-    data.depenses.forEach((d) => {
-      lines.push(`- ${d.poste} : ${formatCAD(toNumber(d.montantAnnuel))} | Pratique: ${d.pratiquePct || "-"} | Notes: ${d.notes || "-"}`);
-    });
-    lines.push(`Total dépenses : ${formatCAD(totalDepenses)}`);
-    lines.push("");
-
-    lines.push("Financements (paiement annuel)");
-    if (data.financements.length === 0) lines.push("- (aucun)");
-    data.financements.forEach((f) => {
-      lines.push(`- ${f.titre} : ${formatCAD(toNumber(f.paiementAnnuel))} | Emprunt: ${formatCAD(toNumber(f.montantEmprunte))} | Durée: ${f.dureeAns || "-"} ans`);
-    });
-    lines.push(`Total financements : ${formatCAD(totalFinancements)}`);
-    lines.push("");
-
-    lines.push(`Surplus / Déficit : ${formatCAD(surplusAvantReserve)}`);
-
-    if (data.reserve) {
-      lines.push("");
-      lines.push(`Réserve de remplacement : ${formatCAD(toNumber(data.reserve.montantAnnuel))} | Notes: ${data.reserve.notes || "-"}`);
-      lines.push(`Surplus après investissement dans la réserve : ${formatCAD(surplusApresReserve)}`);
-    }
 
     try {
-      await navigator.clipboard.writeText(lines.join("\n"));
+      await navigator.clipboard.writeText(summaryText);
       setCopied("Copié ✔");
       setTimeout(() => setCopied(""), 1500);
     } catch {
@@ -494,7 +267,7 @@ export default function BudgetPage({
       <div style={{ border: "1px solid #eee", borderRadius: 14, padding: 12 }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start" }}>
           <div style={{ flex: 1, minWidth: 280 }}>
-            <div style={{ fontWeight: 800, fontSize: 16 }}>Revenu net total annuel (année courante)</div>
+            <div style={{ fontWeight: 800, fontSize: 16 }}>Revenu net total annuel (annÃƒÂ©e courante)</div>
             <div style={{ fontSize: 13, opacity: 0.8, marginTop: 2 }}>
               Valeur automatique depuis l&apos;onglet Loyers (total revenu net annuel). Base pour l&apos;analyse.
             </div>
@@ -506,7 +279,7 @@ export default function BudgetPage({
               onClick={copyResume}
               style={{ padding: "10px 12px", borderRadius: 12, border: "1px solid #ddd", background: "white", cursor: "pointer", height: 42 }}
             >
-              Copier le résumé
+              Copier le rÃƒÂ©sumÃƒÂ©
             </button>
             <button
               onClick={printPage}
@@ -521,7 +294,7 @@ export default function BudgetPage({
 
         {Array.isArray(comptesResume) && comptesResume.length > 0 ? (
           <div style={{ marginTop: 12, borderTop: "1px solid #eee", paddingTop: 12 }}>
-            <div style={{ fontWeight: 800, marginBottom: 6 }}>Comptes (résumé)</div>
+            <div style={{ fontWeight: 800, marginBottom: 6 }}>Comptes (rÃƒÂ©sumÃƒÂ©)</div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 8 }}>
               {comptesResume.map((c, idx) => (
                 <div key={idx} style={{ display: "flex", justifyContent: "space-between", gap: 10, border: "1px solid #eee", borderRadius: 12, padding: "10px 12px" }}>
@@ -569,22 +342,22 @@ export default function BudgetPage({
               {/* Loyers auto */}
               <tr>
                 <td style={tdStyle}>
-                  <b>Loyers (net) — auto</b>
+                  <b>Loyers (net) Ã¢â‚¬â€ auto</b>
                   <div style={{ fontSize: 12, opacity: 0.65, marginTop: 4 }}>Depuis Loyers</div>
                 </td>
                 <td style={tdStyle}>
-                  <span style={{ opacity: 0.6 }}>—</span>
+                  <span style={{ opacity: 0.6 }}>Ã¢â‚¬â€</span>
                 </td>
                 <td style={tdStyle}>
                   <div style={{ fontWeight: 800 }}>{formatCAD(revenuNetTotalAnnuel)}</div>
                 </td>
                 <td style={tdStyle}>
-                  <span style={{ opacity: 0.6 }}>—</span>
+                  <span style={{ opacity: 0.6 }}>Ã¢â‚¬â€</span>
                 </td>
                 <td style={{ ...tdStyle, textAlign: "right" }} className="no-print"></td>
               </tr>
 
-              {data.revenus.map((r) => (
+              {dataCalculated.revenus.map((r) => (
                 <tr key={r.id}>
                   <td style={tdStyle}>
                     <input
@@ -621,7 +394,7 @@ export default function BudgetPage({
                       value={r.notes}
                       onChange={(e) => updateRevenu(r.id, { notes: e.target.value })}
                       style={inputStyle}
-                      placeholder="Ex.: estimation / contrat / détail"
+                      placeholder="Ex.: estimation / contrat / dÃƒÂ©tail"
                     />
                   </td>
 
@@ -655,14 +428,14 @@ export default function BudgetPage({
 
       {/* DEPENSES */}
       <Section
-        title="Dépenses (annuel)"
+        title="DÃƒÂ©penses (annuel)"
         right={
           <button
             className="no-print"
             onClick={addDepense}
             style={{ padding: "8px 10px", borderRadius: 12, border: "1px solid #ddd", background: "white", cursor: "pointer" }}
           >
-            + Ajouter une dépense
+            + Ajouter une dÃƒÂ©pense
           </button>
         }
       >
@@ -685,7 +458,7 @@ export default function BudgetPage({
               </tr>
             </thead>
             <tbody>
-              {data.depenses.map((d) => (
+              {dataCalculated.depenses.map((d) => (
                 <tr key={d.id}>
                   <td style={tdStyle}>
                     <input
@@ -740,7 +513,7 @@ export default function BudgetPage({
               {/* Total depenses */}
               <tr>
                 <td style={{ ...tdStyle, borderBottom: "none" }}>
-                  <b>Total dépenses</b>
+                  <b>Total dÃƒÂ©penses</b>
                 </td>
                 <td style={{ ...tdStyle, borderBottom: "none" }}></td>
                 <td style={{ ...tdStyle, borderBottom: "none" }}>
@@ -780,33 +553,33 @@ export default function BudgetPage({
               <tr>
                 <th style={thStyle}>Titre</th>
                 <th style={thStyle}>Paiement annuel</th>
-                <th style={thStyle}>Montant emprunté</th>
-                <th style={thStyle}>Durée</th>
+                <th style={thStyle}>Montant empruntÃƒÂ©</th>
+                <th style={thStyle}>DurÃƒÂ©e</th>
                 <th style={{ ...thStyle, textAlign: "right" }} className="no-print"></th>
               </tr>
             </thead>
             <tbody>
-              {data.financements.length === 0 ? (
+              {dataCalculated.financements.length === 0 ? (
                 <tr>
                   <td style={tdStyle} colSpan={5}>
-                    <span style={{ opacity: 0.75 }}>Aucun financement ajouté.</span>
+                    <span style={{ opacity: 0.75 }}>Aucun financement ajoutÃƒÂ©.</span>
                   </td>
                 </tr>
               ) : null}
 
-              {data.financements.map((f) => (
+              {dataCalculated.financements.map((f) => (
                 <tr key={f.id}>
                   <td style={tdStyle}>{f.titre}</td>
                   <td style={tdStyle}>{formatCAD(toNumber(f.paiementAnnuel))}</td>
                   <td style={tdStyle}>{formatCAD(toNumber(f.montantEmprunte))}</td>
-                  <td style={tdStyle}>{f.dureeAns ? `${toNumber(f.dureeAns)} ans` : "—"}</td>
+                  <td style={tdStyle}>{f.dureeAns ? `${toNumber(f.dureeAns)} ans` : "Ã¢â‚¬â€"}</td>
                   <td style={{ ...tdStyle, textAlign: "right" }} className="no-print">
                     <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
                       <button
                         onClick={() => setDetailsFin(f)}
                         style={{ padding: "8px 10px", borderRadius: 12, border: "1px solid #ddd", background: "white", cursor: "pointer" }}
                       >
-                        Détails
+                        DÃƒÂ©tails
                       </button>
                       <button
                         onClick={() => openEditFinancement(f)}
@@ -841,20 +614,20 @@ export default function BudgetPage({
         </div>
       </Section>
 
-      {/* SURPLUS / DÉFICIT */}
+      {/* SURPLUS / DÃƒâ€°FICIT */}
       <div style={{ border: "1px solid #eee", borderRadius: 14, padding: 12 }}>
-        <div style={{ fontWeight: 800, marginBottom: 10 }}>Surplus / Déficit (annuel)</div>
+        <div style={{ fontWeight: 800, marginBottom: 10 }}>Surplus / DÃƒÂ©ficit (annuel)</div>
         <div style={{ marginTop: 6 }}>
           <Pill value={surplusAvantReserve} />
         </div>
         <div style={{ fontSize: 13, opacity: 0.75, marginTop: 10 }}>
-          Calcul : Total revenus − (Total dépenses + financements).
+          Calcul : Total revenus Ã¢Ë†â€™ (Total dÃƒÂ©penses + financements).
         </div>
 
-        {/* Réserve: doit être ENTRE surplus et surplus après réserve */}
+        {/* RÃƒÂ©serve: doit ÃƒÂªtre ENTRE surplus et surplus aprÃƒÂ¨s rÃƒÂ©serve */}
         <div style={{ marginTop: 14, borderTop: "1px solid #eee", paddingTop: 12 }}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center" }}>
-            <div style={{ fontWeight: 800 }}>Réserve de remplacement</div>
+            <div style={{ fontWeight: 800 }}>RÃƒÂ©serve de remplacement</div>
             <div className="no-print">
               {!data.reserve ? (
                 <button
@@ -895,23 +668,23 @@ export default function BudgetPage({
                     value={data.reserve.notes}
                     onChange={(e) => updateReserve({ notes: e.target.value })}
                     style={inputStyle}
-                    placeholder="Ex.: à ajuster selon surplus / plan"
+                    placeholder="Ex.: ÃƒÂ  ajuster selon surplus / plan"
                   />
                 </div>
               </div>
 
-              {/* Surplus après réserve DANS la même section */}
+              {/* Surplus aprÃƒÂ¨s rÃƒÂ©serve DANS la mÃƒÂªme section */}
               <div style={{ marginTop: 14, borderTop: "1px dashed #ddd", paddingTop: 12 }}>
-                <div style={{ fontWeight: 800, marginBottom: 8 }}>Surplus après investissement dans la réserve</div>
+                <div style={{ fontWeight: 800, marginBottom: 8 }}>Surplus aprÃƒÂ¨s investissement dans la rÃƒÂ©serve</div>
                 <Pill value={surplusApresReserve} />
                 <div style={{ fontSize: 13, opacity: 0.75, marginTop: 10 }}>
-                  Calcul : Total revenus − (Total dépenses + financements + réserve de remplacement).
+                  Calcul : Total revenus Ã¢Ë†â€™ (Total dÃƒÂ©penses + financements + rÃƒÂ©serve de remplacement).
                 </div>
               </div>
             </>
           ) : (
             <div style={{ fontSize: 13, opacity: 0.75, marginTop: 10 }}>
-              Optionnel : ajoute une réserve pour calculer le surplus après investissement.
+              Optionnel : ajoute une rÃƒÂ©serve pour calculer le surplus aprÃƒÂ¨s investissement.
             </div>
           )}
         </div>
@@ -919,7 +692,7 @@ export default function BudgetPage({
 
       {/* FOOTNOTE */}
       <div style={{ fontSize: 13, opacity: 0.75, paddingLeft: 2 }}>
-        Astuce : tu peux utiliser « Pratique (%) » pour des postes calculés automatiquement (ex. : 2% du total revenus).
+        Astuce : tu peux utiliser Ã‚Â« Pratique (%) Ã‚Â» pour des postes calculÃƒÂ©s automatiquement (ex. : 2% du total revenus).
       </div>
 
       {/* =========================
@@ -956,7 +729,7 @@ export default function BudgetPage({
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginTop: 12 }}>
               <label style={{ display: "grid", gap: 6 }}>
                 <span style={{ fontWeight: 700 }}>Titre</span>
-                <input value={finTitre} onChange={(e) => setFinTitre(e.target.value)} style={inputStyle} placeholder="Ex.: Hypothèque Desjardins" />
+                <input value={finTitre} onChange={(e) => setFinTitre(e.target.value)} style={inputStyle} placeholder="Ex.: HypothÃƒÂ¨que Desjardins" />
               </label>
 
               <label style={{ display: "grid", gap: 6 }}>
@@ -972,7 +745,7 @@ export default function BudgetPage({
               </label>
 
               <label style={{ display: "grid", gap: 6 }}>
-                <span style={{ fontWeight: 700 }}>Montant emprunté</span>
+                <span style={{ fontWeight: 700 }}>Montant empruntÃƒÂ©</span>
                 <input
                   value={finMontantEmprunte}
                   onChange={(e) => setFinMontantEmprunte(e.target.value)}
@@ -984,18 +757,18 @@ export default function BudgetPage({
               </label>
 
               <label style={{ display: "grid", gap: 6 }}>
-                <span style={{ fontWeight: 700 }}>Durée (années)</span>
+                <span style={{ fontWeight: 700 }}>DurÃƒÂ©e (annÃƒÂ©es)</span>
                 <input value={finDureeAns} onChange={(e) => setFinDureeAns(e.target.value)} style={inputStyle} placeholder="Ex.: 30" inputMode="numeric" />
               </label>
 
               <label style={{ display: "grid", gap: 6 }}>
-                <span style={{ fontWeight: 700 }}>Taux d&apos;intérêt (%)</span>
+                <span style={{ fontWeight: 700 }}>Taux d&apos;intÃƒÂ©rÃƒÂªt (%)</span>
                 <input value={finTauxInteret} onChange={(e) => setFinTauxInteret(e.target.value)} style={inputStyle} placeholder="Ex.: 5.25" inputMode="decimal" />
               </label>
 
               <label style={{ display: "grid", gap: 6 }}>
                 <span style={{ fontWeight: 700 }}>Notes</span>
-                <input value={finNotes} onChange={(e) => setFinNotes(e.target.value)} style={inputStyle} placeholder="Ex.: conditions / contrat / détails" />
+                <input value={finNotes} onChange={(e) => setFinNotes(e.target.value)} style={inputStyle} placeholder="Ex.: conditions / contrat / dÃƒÂ©tails" />
               </label>
             </div>
 
@@ -1018,7 +791,7 @@ export default function BudgetPage({
       ) : null}
 
       {/* =========================
-          MODAL: Détails financement
+          MODAL: DÃƒÂ©tails financement
       ========================= */}
       {detailsFin ? (
         <div
@@ -1038,7 +811,7 @@ export default function BudgetPage({
         >
           <div style={{ width: "min(640px, 100%)", background: "white", borderRadius: 16, border: "1px solid #eee", padding: 14 }}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center" }}>
-              <div style={{ fontWeight: 900, fontSize: 16 }}>Détails — {detailsFin.titre}</div>
+              <div style={{ fontWeight: 900, fontSize: 16 }}>DÃƒÂ©tails Ã¢â‚¬â€ {detailsFin.titre}</div>
               <button
                 onClick={() => setDetailsFin(null)}
                 style={{ padding: "8px 10px", borderRadius: 12, border: "1px solid #ddd", background: "white", cursor: "pointer" }}
@@ -1055,23 +828,23 @@ export default function BudgetPage({
 
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
                 <div style={{ border: "1px solid #eee", borderRadius: 12, padding: "10px 12px" }}>
-                  <div style={{ fontSize: 13, opacity: 0.75 }}>Montant emprunté</div>
+                  <div style={{ fontSize: 13, opacity: 0.75 }}>Montant empruntÃƒÂ©</div>
                   <div style={{ fontWeight: 900 }}>{formatCAD(toNumber(detailsFin.montantEmprunte))}</div>
                 </div>
                 <div style={{ border: "1px solid #eee", borderRadius: 12, padding: "10px 12px" }}>
-                  <div style={{ fontSize: 13, opacity: 0.75 }}>Durée</div>
-                  <div style={{ fontWeight: 900 }}>{detailsFin.dureeAns ? `${toNumber(detailsFin.dureeAns)} ans` : "—"}</div>
+                  <div style={{ fontSize: 13, opacity: 0.75 }}>DurÃƒÂ©e</div>
+                  <div style={{ fontWeight: 900 }}>{detailsFin.dureeAns ? `${toNumber(detailsFin.dureeAns)} ans` : "Ã¢â‚¬â€"}</div>
                 </div>
               </div>
 
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
                 <div style={{ border: "1px solid #eee", borderRadius: 12, padding: "10px 12px" }}>
-                  <div style={{ fontSize: 13, opacity: 0.75 }}>Taux d&apos;intérêt</div>
-                  <div style={{ fontWeight: 900 }}>{detailsFin.tauxInteret ? `${detailsFin.tauxInteret}%` : "—"}</div>
+                  <div style={{ fontSize: 13, opacity: 0.75 }}>Taux d&apos;intÃƒÂ©rÃƒÂªt</div>
+                  <div style={{ fontWeight: 900 }}>{detailsFin.tauxInteret ? `${detailsFin.tauxInteret}%` : "Ã¢â‚¬â€"}</div>
                 </div>
                 <div style={{ border: "1px solid #eee", borderRadius: 12, padding: "10px 12px" }}>
                   <div style={{ fontSize: 13, opacity: 0.75 }}>Notes</div>
-                  <div style={{ fontWeight: 700 }}>{detailsFin.notes || "—"}</div>
+                  <div style={{ fontWeight: 700 }}>{detailsFin.notes || "Ã¢â‚¬â€"}</div>
                 </div>
               </div>
             </div>
@@ -1099,3 +872,4 @@ export default function BudgetPage({
     </div>
   );
 }
+
