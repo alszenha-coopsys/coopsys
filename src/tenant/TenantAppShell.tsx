@@ -1,36 +1,62 @@
-import React from "react";
-import { useNavigate, useParams } from "react-router-dom";
+﻿import React from "react";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { toNumber } from "../core/coopsys";
 import type { AdminParamsData } from "../core/coopsys";
-import AdminPage from "../pages/AdminPage";
-import BudgetPage from "../pages/BudgetPage";
-import LoyersPage from "../pages/LoyersPage";
-import {
-  loadAdministrationData,
-  saveAdministrationData,
-} from "../services/administration/administrationService";
+import { loadAdministrationData } from "../services/administration/administrationService";
 import { computeRevenuNetAnnuelFromLoyers } from "../services/loyers/loyersService";
+import DashboardPage from "./pages/DashboardPage";
+import FinancesPage, { type FinanceSection } from "./pages/FinancesPage";
+import ImmeublesPage from "./pages/ImmeublesPage";
+import OrganisationPage from "./pages/OrganisationPage";
 import SettingsPage from "./pages/SettingsPage";
 
-type TenantModule = "administration" | "loyers" | "budget" | "settings";
+type TenantModule =
+  | "dashboard"
+  | "organisation"
+  | "immeubles"
+  | "finances"
+  | "parametres";
 
-function toTenantModule(value: string | undefined): TenantModule {
+type TenantRouteResolution = {
+  module: TenantModule;
+  financeSection?: FinanceSection;
+};
+
+function toFinanceSection(value: string | null | undefined): FinanceSection | undefined {
+  if (value === "vue-ensemble") return "vue-ensemble";
   if (value === "loyers") return "loyers";
   if (value === "budget") return "budget";
-  if (value === "settings") return "settings";
-  return "administration";
+  if (value === "projection") return "projection";
+  if (value === "emprunt") return "emprunt";
+  return undefined;
+}
+
+function resolveTenantRoute(value: string | undefined): TenantRouteResolution {
+  if (value === "dashboard") return { module: "dashboard" };
+  if (value === "organisation" || value === "administration") return { module: "organisation" };
+  if (value === "immeubles") return { module: "immeubles" };
+  if (value === "finances") return { module: "finances" };
+  if (value === "loyers") return { module: "finances", financeSection: "loyers" };
+  if (value === "budget") return { module: "finances", financeSection: "budget" };
+  if (value === "parametres" || value === "settings") return { module: "parametres" };
+  return { module: "dashboard" };
 }
 
 export default function TenantAppShell() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { module } = useParams<{ module: string }>();
-  const activeModule = toTenantModule(module);
+  const routeResolution = resolveTenantRoute(module);
+  const activeModule = routeResolution.module;
 
-  const [adminData, setAdminData] = React.useState<AdminParamsData>(() => loadAdministrationData());
+  const sectionFromQuery = React.useMemo(
+    () => toFinanceSection(new URLSearchParams(location.search).get("section")),
+    [location.search]
+  );
 
-  React.useEffect(() => {
-    saveAdministrationData(adminData);
-  }, [adminData]);
+  const financeInitialSection = sectionFromQuery || routeResolution.financeSection || "vue-ensemble";
+
+  const [adminData] = React.useState<AdminParamsData>(() => loadAdministrationData());
 
   const [revenuNetAnnuel, setRevenuNetAnnuel] = React.useState<number>(() =>
     computeRevenuNetAnnuelFromLoyers()
@@ -40,24 +66,27 @@ export default function TenantAppShell() {
     const comptes = adminData?.comptes || [];
     return comptes
       .map((c) => ({
-        label: `${c.banque || "Banque"} â€” ${c.typeCompte || ""} (${c.numeroCompte || "â€”"})`,
+        label: `${c.banque || "Banque"} — ${c.typeCompte || ""} (${c.numeroCompte || "—"})`,
         montant: toNumber(c.solde),
         date: c.dateSolde || undefined,
       }))
-      .filter((x) => Number.isFinite(x.montant));
+      .filter((item) => Number.isFinite(item.montant));
   }, [adminData]);
 
   const tabBtn = (key: TenantModule, label: string) => (
     <button
       onClick={() => navigate(`/tenant/${key}`)}
       style={{
-        padding: "10px 12px",
+        minHeight: 46,
+        padding: "10px 16px",
         borderRadius: 12,
-        border: "1px solid #ddd",
+        border: activeModule === key ? "1px solid #111" : "1px solid #d9d9d9",
         background: activeModule === key ? "#111" : "white",
         color: activeModule === key ? "white" : "#111",
         cursor: "pointer",
-        fontWeight: 800,
+        fontWeight: activeModule === key ? 800 : 700,
+        fontSize: 15,
+        boxShadow: activeModule === key ? "0 1px 2px rgba(0,0,0,0.08)" : "none",
       }}
     >
       {label}
@@ -65,40 +94,56 @@ export default function TenantAppShell() {
   );
 
   return (
-    <div style={{ maxWidth: 1100, margin: "0 auto", padding: 14, display: "grid", gap: 14 }}>
+    <div
+      style={{
+        maxWidth: 1200,
+        margin: "0 auto",
+        padding: "20px 20px 30px",
+        display: "grid",
+        gap: 20,
+      }}
+    >
       <div
         style={{
           display: "flex",
-          gap: 10,
+          gap: 12,
           flexWrap: "wrap",
           alignItems: "center",
           justifyContent: "space-between",
-          border: "1px solid #eee",
-          borderRadius: 14,
-          padding: 12,
+          border: "1px solid #e8e8e8",
+          borderRadius: 16,
+          padding: 16,
+          background: "white",
+          boxShadow: "0 1px 2px rgba(0,0,0,0.03)",
         }}
       >
-        <div style={{ fontWeight: 900, fontSize: 16 }}>CoopSys</div>
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          {tabBtn("administration", "Administration")}
-          {tabBtn("loyers", "Loyers")}
-          {tabBtn("budget", "Budget")}
-          {tabBtn("settings", "Settings")}
+        <div style={{ fontWeight: 900, fontSize: 20 }}>CoopSys</div>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {tabBtn("dashboard", "Tableau de bord")}
+          {tabBtn("organisation", "Organisation")}
+          {tabBtn("immeubles", "Immeubles")}
+          {tabBtn("finances", "Finances")}
+          {tabBtn("parametres", "Paramètres")}
         </div>
       </div>
 
-      {activeModule === "administration" ? <AdminPage data={adminData} onChange={setAdminData} /> : null}
+      {activeModule === "dashboard" ? <DashboardPage /> : null}
 
-      {activeModule === "loyers" ? (
-        <LoyersPage admin={adminData} onRevenuNetAnnuelChange={setRevenuNetAnnuel} />
+      {activeModule === "organisation" ? <OrganisationPage /> : null}
+
+      {activeModule === "immeubles" ? <ImmeublesPage /> : null}
+
+      {activeModule === "finances" ? (
+        <FinancesPage
+          adminData={adminData}
+          revenuNetAnnuel={revenuNetAnnuel}
+          comptesResume={comptesResume}
+          initialSection={financeInitialSection}
+          onRevenuNetAnnuelChange={setRevenuNetAnnuel}
+        />
       ) : null}
 
-      {activeModule === "budget" ? (
-        <BudgetPage revenuNetTotalAnnuel={revenuNetAnnuel} comptesResume={comptesResume} />
-      ) : null}
-
-      {activeModule === "settings" ? <SettingsPage /> : null}
+      {activeModule === "parametres" ? <SettingsPage /> : null}
     </div>
   );
 }
-

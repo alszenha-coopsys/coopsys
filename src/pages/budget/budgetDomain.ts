@@ -1,4 +1,4 @@
-import {
+﻿import {
   formatCAD,
   readJSONFromStorage,
   toNumber,
@@ -68,23 +68,23 @@ export function parsePct(v: string) {
 
 const DEFAULT_REVENUS: RevenuRow[] = [
   { id: uid(), poste: "Stationnements", pratiquePct: "", montantAnnuel: "", notes: "" },
-  { id: uid(), poste: "IntÃ©rÃªts", pratiquePct: "", montantAnnuel: "", notes: "" },
-  { id: uid(), poste: "Autres revenus ou rÃ©cupÃ©rations", pratiquePct: "", montantAnnuel: "", notes: "" },
+  { id: uid(), poste: "Intérêts", pratiquePct: "", montantAnnuel: "", notes: "" },
+  { id: uid(), poste: "Autres revenus ou récupérations", pratiquePct: "", montantAnnuel: "", notes: "" },
 ];
 
 const DEFAULT_DEPENSES: DepenseRow[] = [
   { id: uid(), poste: "Taxes municipales", pratiquePct: "", montantAnnuel: "", notes: "" },
   { id: uid(), poste: "Taxes scolaires", pratiquePct: "", montantAnnuel: "", notes: "" },
   { id: uid(), poste: "Assurances", pratiquePct: "", montantAnnuel: "", notes: "" },
-  { id: uid(), poste: "Services publics (Ã©lectricitÃ©/chauffage/wi-fi)", pratiquePct: "", montantAnnuel: "", notes: "" },
-  { id: uid(), poste: "RÃ©parations et entretiens", pratiquePct: "", montantAnnuel: "", notes: "" },
-  { id: uid(), poste: "EmployÃ©s", pratiquePct: "", montantAnnuel: "", notes: "" },
-  { id: uid(), poste: "DÃ©duction Ã  la source", pratiquePct: "", montantAnnuel: "", notes: "" },
+  { id: uid(), poste: "Services publics (électricité/chauffage/wi-fi)", pratiquePct: "", montantAnnuel: "", notes: "" },
+  { id: uid(), poste: "Réparations et entretiens", pratiquePct: "", montantAnnuel: "", notes: "" },
+  { id: uid(), poste: "Employés", pratiquePct: "", montantAnnuel: "", notes: "" },
+  { id: uid(), poste: "Déduction à la source", pratiquePct: "", montantAnnuel: "", notes: "" },
   { id: uid(), poste: "Frais de gardiennage", pratiquePct: "", montantAnnuel: "", notes: "" },
   { id: uid(), poste: "Honoraires professionnels", pratiquePct: "", montantAnnuel: "", notes: "" },
   { id: uid(), poste: "Autres charges", pratiquePct: "", montantAnnuel: "", notes: "" },
-  { id: uid(), poste: "Gestion et Administration (frais de rÃ©union / location / bancaires)", pratiquePct: "", montantAnnuel: "", notes: "" },
-  { id: uid(), poste: "Fonds d'urgence (rÃ©serve)", pratiquePct: "", montantAnnuel: "", notes: "" },
+  { id: uid(), poste: "Gestion et administration (frais de réunion / location / bancaires)", pratiquePct: "", montantAnnuel: "", notes: "" },
+  { id: uid(), poste: "Fonds d'urgence (réserve)", pratiquePct: "", montantAnnuel: "", notes: "" },
 ];
 
 function defaultBudgetData(): BudgetData {
@@ -176,7 +176,7 @@ export function getCalculatedBudgetData(
 ): BudgetData {
   let revenus = data.revenus;
 
-  // Stabilise les lignes "pratique %" revenus (meme regle qu'avant, sans setState en effect)
+  // Stabilise les lignes "pratique %" revenus (même règle qu'avant, sans setState en effect)
   for (let i = 0; i < 10; i++) {
     const totalAutres = revenus.reduce((acc, r) => acc + toNumber(r.montantAnnuel), 0);
     const baseTotalRevenus = revenuNetTotalAnnuel + totalAutres;
@@ -221,43 +221,42 @@ export function buildBudgetResumeText(params: {
   } = params;
 
   const lines: string[] = [];
-  lines.push("BUDGET â€” Coop (annÃ©e courante)");
+  lines.push("BUDGET — Coop (année courante)");
   lines.push("");
   lines.push(`Revenu net total annuel (Loyers) : ${formatCAD(revenuNetTotalAnnuel)}`);
   lines.push(`Total revenus (incluant autres revenus) : ${formatCAD(totalRevenus)}`);
   lines.push("");
 
   lines.push("Revenus (annuel)");
-  lines.push(`- Loyers (net) â€” auto : ${formatCAD(revenuNetTotalAnnuel)}`);
+  lines.push(`- Loyers (net) — auto : ${formatCAD(revenuNetTotalAnnuel)}`);
   data.revenus.forEach((r) => {
-    lines.push(`- ${r.poste} : ${formatCAD(toNumber(r.montantAnnuel))} | Pratique: ${r.pratiquePct || "-"} | Notes: ${r.notes || "-"}`);
+    lines.push(`- ${r.poste} : ${formatCAD(toNumber(r.montantAnnuel))} | Ajustement: ${r.pratiquePct || "-"} | Notes: ${r.notes || "-"}`);
   });
   lines.push(`Total revenus : ${formatCAD(totalRevenus)}`);
   lines.push("");
 
-  lines.push("DÃ©penses (annuel)");
+  lines.push("Dépenses (annuel)");
   data.depenses.forEach((d) => {
-    lines.push(`- ${d.poste} : ${formatCAD(toNumber(d.montantAnnuel))} | Pratique: ${d.pratiquePct || "-"} | Notes: ${d.notes || "-"}`);
+    lines.push(`- ${d.poste} : ${formatCAD(toNumber(d.montantAnnuel))} | Ajustement: ${d.pratiquePct || "-"} | Notes: ${d.notes || "-"}`);
   });
-  lines.push(`Total dÃ©penses : ${formatCAD(totalDepenses)}`);
+  lines.push(`Total dépenses : ${formatCAD(totalDepenses)}`);
   lines.push("");
 
   lines.push("Financements (paiement annuel)");
   if (data.financements.length === 0) lines.push("- (aucun)");
   data.financements.forEach((f) => {
-    lines.push(`- ${f.titre} : ${formatCAD(toNumber(f.paiementAnnuel))} | Emprunt: ${formatCAD(toNumber(f.montantEmprunte))} | DurÃ©e: ${f.dureeAns || "-"} ans`);
+    lines.push(`- ${f.titre} : ${formatCAD(toNumber(f.paiementAnnuel))} | Emprunt: ${formatCAD(toNumber(f.montantEmprunte))} | Durée: ${f.dureeAns || "-"} ans`);
   });
   lines.push(`Total financements : ${formatCAD(totalFinancements)}`);
   lines.push("");
 
-  lines.push(`Surplus / DÃ©ficit : ${formatCAD(surplusAvantReserve)}`);
+  lines.push(`Surplus / Déficit : ${formatCAD(surplusAvantReserve)}`);
 
   if (data.reserve) {
     lines.push("");
-    lines.push(`RÃ©serve de remplacement : ${formatCAD(toNumber(data.reserve.montantAnnuel))} | Notes: ${data.reserve.notes || "-"}`);
-    lines.push(`Surplus aprÃ¨s investissement dans la rÃ©serve : ${formatCAD(surplusApresReserve)}`);
+    lines.push(`Réserve de remplacement : ${formatCAD(toNumber(data.reserve.montantAnnuel))} | Notes: ${data.reserve.notes || "-"}`);
+    lines.push(`Surplus après investissement dans la réserve : ${formatCAD(surplusApresReserve)}`);
   }
 
   return lines.join("\n");
 }
-

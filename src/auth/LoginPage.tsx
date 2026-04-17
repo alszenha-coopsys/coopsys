@@ -14,7 +14,7 @@ export default function LoginPage() {
   }
 
   if (!loading && user && (role === "admin" || role === "viewer")) {
-    return <Navigate to="/tenant/administration" replace />;
+    return <Navigate to="/tenant/dashboard" replace />;
   }
 
   if (!loading && user && !role) {

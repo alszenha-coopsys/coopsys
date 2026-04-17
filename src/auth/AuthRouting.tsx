@@ -5,7 +5,7 @@ import type { AppRole } from "./authTypes";
 
 function roleHomePath(role: AppRole | null): string {
   if (role === "platform_admin") return "/platform-admin";
-  if (role === "admin" || role === "viewer") return "/tenant/administration";
+  if (role === "admin" || role === "viewer") return "/tenant/dashboard";
   return "/login";
 }
 

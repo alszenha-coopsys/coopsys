@@ -30,12 +30,12 @@ export function Section({
   children: React.ReactNode;
 }) {
   return (
-    <div style={{ border: "1px solid #eee", borderRadius: 14, padding: 12 }}>
+    <div style={{ border: "1px solid #e8e8e8", borderRadius: 16, padding: 18 }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center" }}>
-        <div style={{ fontWeight: 800 }}>{title}</div>
+        <div style={{ fontWeight: 800, fontSize: 18 }}>{title}</div>
         {right}
       </div>
-      <div style={{ marginTop: 10 }}>{children}</div>
+      <div style={{ marginTop: 12 }}>{children}</div>
     </div>
   );
 }

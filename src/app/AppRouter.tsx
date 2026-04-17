@@ -17,15 +17,15 @@ export function AppRouter() {
         <Route
           path="/tenant"
           element={
-            <AuthGate allowedRoles={["admin", "viewer"]}>
-              <Navigate to="/tenant/administration" replace />
+            <AuthGate allowedRoles={["platform_admin", "admin", "viewer"]}>
+              <Navigate to="/tenant/dashboard" replace />
             </AuthGate>
           }
         />
         <Route
           path="/tenant/:module"
           element={
-            <AuthGate allowedRoles={["admin", "viewer"]}>
+            <AuthGate allowedRoles={["platform_admin", "admin", "viewer"]}>
               <TenantAppShell />
             </AuthGate>
           }
